@@ -6,7 +6,7 @@
 ;;
 ;;   clojure -T:build jar       ; target/agentspaces-clj-<version>.jar and its pom
 ;;   clojure -T:build install   ; that jar into ~/.m2
-;;   clojure -T:build:deploy deploy   ; that jar to Clojars
+;;   clojure -T:build deploy   ; that jar to Clojars
 ;;
 ;; deploy signs in as CLOJARS_USERNAME (default albakerbma) with CLOJARS_PASSWORD, or,
 ;; when that is unset, the Clojars deploy token in ~/.clojure/token.
@@ -100,9 +100,9 @@
                                    {})))}))
 
 (defn deploy
-  "Builds the jar and deploys it to Clojars. Needs the :deploy alias's
-  deps-deploy on the classpath: clojure -T:build:deploy deploy. Clojars releases
-  are immutable, so a version can be deployed once."
+  "Builds the jar and deploys it to Clojars: clojure -T:build deploy (the :build
+  alias carries deps-deploy). Clojars releases are immutable, so a version can be
+  deployed once."
   [_]
   (let [credentials (clojars-credentials)] ; fail before building, not after
     (jar nil)
