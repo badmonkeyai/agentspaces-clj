@@ -28,11 +28,11 @@ public record Shipment(String orderId, String item, String by) {
 mkdir classes && javac -d classes src/shop/*.java
 ```
 
-**2. Add the library.** The bindings pull the AgentSpaces Java libraries from Maven Central. The 0.6.0 bindings are not yet on Clojars (`RELEASES.md` at the workspace root lists what is published); until they are, point `:local/root` at a clone of this repository in place of the `:mvn/version`.
+**2. Add the library.** The bindings are on Clojars, and they pull the AgentSpaces Java libraries from Maven Central.
 
 ```clojure
 {:paths ["classes"]
- :deps {ai.badmonkey.agentspaces/agentspaces-clj {:mvn/version "0.6.0"}}}
+ :deps {ai.badmonkey.agentspaces/agentspaces-clj {:mvn/version "0.7.0"}}}
 ```
 
 **3. Write the agent.** The hints on the parameter and the result name the entry types, and the body returns a plain map that the binder converts into a `Shipment`. `fleet/start` builds the peer under the default `:dev-local` security profile, which suits one host; add `:security {:profile :mtls}` before a fleet leaves it (§4, §11).
@@ -88,7 +88,7 @@ The [documents](docs/README.md) add the rest: the shape of the API, one peer fro
 ## Add it to your build
 
 ```clojure
-{:deps {ai.badmonkey.agentspaces/agentspaces-clj {:mvn/version "0.6.0"}}}
+{:deps {ai.badmonkey.agentspaces/agentspaces-clj {:mvn/version "0.7.0"}}}
 ```
 
 The jar is on Clojars and holds source only. [Setup](docs/setup.md) covers a local clone and an unreleased core.

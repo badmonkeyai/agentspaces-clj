@@ -3,7 +3,7 @@
 What changed in the bindings, newest first. The Java core's history is in
 the root `CHANGELOG.md` of the AgentSpaces workspace.
 
-## Unreleased: replication by entry
+## 0.7.0 (on Clojars 2026-11-30): replication by entry
 
 The bindings follow the core's replication-by-entry work
 (srad/replication-by-entry.md, RE-L-04, SPEC v0.1.35). Three new tests.
@@ -22,7 +22,7 @@ The bindings follow the core's replication-by-entry work
   `wire.horizon=1` (the per-entry horizon). An unknown key refuses at start
   and names the keys the block takes.
 
-## Unreleased: 0.6.0
+## 0.6.0 (on Clojars 2026-11-11)
 
 The bindings move to version 0.6.0 with the AgentSpaces core and build on
 its 0.6.0 Java libraries.
@@ -50,7 +50,7 @@ stores to `agentspaces.pdt`. Eighty-four tests, three of them new.
 - **DataScript.** `datascript-conn` stays in `agentspaces-datascript`, as
   decision 1 of the design places it, so these bindings pin no DataScript.
 
-## 0.5.0 (2026-11-02, in preparation; not yet on Clojars)
+## 0.5.0 (on Clojars 2026-11-01)
 
 Parity with the Spring starter at AgentSpaces 0.5.0, from the review
 `reviews/review-110226-deadcode-parity.md` §4 (items C1 to C5, §4.3, §4.4).
