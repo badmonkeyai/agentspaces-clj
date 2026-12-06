@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Message parts through the LangChain4j library, by Java interop (srad/agentspaces-springai-agent.md section 10.14).
+# Message parts through the LangChain4j library, by Java interop (srad/agentspaces-springai-agent.md sections 10.14 and 10.15).
 # The alias is given here, so the library's deps.edn, its default classpath and its :test run stay framework-free.
 set -euo pipefail
 cd "$(dirname "$0")/.."

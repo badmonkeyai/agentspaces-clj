@@ -34,8 +34,9 @@
             [agentspaces.card-spill-test]
             [agentspaces.commerce-test]
             [agentspaces.agents-card-test]
-            [agentspaces.fleet-parity-test]))
+            [agentspaces.fleet-parity-test]
+            [agentspaces.models-test]))
 
 (defn -main [& _]
-  (let [result (t/run-tests (quote agentspaces.space-test) (quote agentspaces.fleet-test) (quote agentspaces.agents-test) (quote agentspaces.layer4-test) (quote agentspaces.layer4-join-test) (quote agentspaces.layer4-returns-test) (quote agentspaces.layer4-verbs-test) (quote agentspaces.layer4-reactions-test) (quote agentspaces.layer4-options-test) (quote agentspaces.capabilities-test) (quote agentspaces.content-test) (quote agentspaces.pdt-test) (quote agentspaces.pdt-store-test) (quote agentspaces.agents-card-test) (quote agentspaces.fleet-parity-test) (quote agentspaces.app-card-host-test) (quote agentspaces.card-spill-test))]
+  (let [result (t/run-tests (quote agentspaces.space-test) (quote agentspaces.fleet-test) (quote agentspaces.agents-test) (quote agentspaces.layer4-test) (quote agentspaces.layer4-join-test) (quote agentspaces.layer4-returns-test) (quote agentspaces.layer4-verbs-test) (quote agentspaces.layer4-reactions-test) (quote agentspaces.layer4-options-test) (quote agentspaces.capabilities-test) (quote agentspaces.content-test) (quote agentspaces.pdt-test) (quote agentspaces.pdt-store-test) (quote agentspaces.agents-card-test) (quote agentspaces.fleet-parity-test) (quote agentspaces.app-card-host-test) (quote agentspaces.card-spill-test) (quote agentspaces.models-test))]
     (System/exit (if (and (zero? (:fail result)) (zero? (:error result))) 0 1))))
