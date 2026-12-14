@@ -3,7 +3,7 @@
 What changed in the bindings, newest first. The Java core's history is in
 the root `CHANGELOG.md` of the AgentSpaces workspace.
 
-## Unreleased
+## Unreleased: 0.8.0
 
 - **`agentspaces.models` and `agentspaces.sessions`** (srad/agentspaces-springai-agent.md §10.15): the fleet model service and the shared session log as data, with no model framework. Messages and replies are maps, and a reply goes back into the next call as it came, reasoning and provider signature included; `sessions/chat!` sends a session's history and appends the turn under the Java stores' lock. `deps.edn` gains `agentspaces-model-wire`. Tests: `models_test.clj`, and `interop/run-langchain4j.sh` against LangChain4j's own model server and store, both ways.
 - **`models/stream`**: a streamed call with `:on-text`, `:on-thinking` and `:on-restart`, a restart when another server takes the request, and a cancel at the timeout.
