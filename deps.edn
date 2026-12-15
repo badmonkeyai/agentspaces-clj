@@ -35,13 +35,20 @@
         ai.badmonkey.agentspaces/agentspaces-store {:mvn/version "0.8.0"}
         ;; The fleet model service and session log records (agentspaces.models, agentspaces.sessions):
         ;; plain records with no model framework.
-        ai.badmonkey.agentspaces/agentspaces-model-wire {:mvn/version "0.8.0"}}
+        ai.badmonkey.agentspaces/agentspaces-model-wire {:mvn/version "0.8.0"}
+        ;; The connect capability (agentspaces.connect, srad/a2ui-remix.md §6.3.6 L5): data cards,
+        ;; schema cards, typed items, canonical EDN and the Malli form.
+        ai.badmonkey.agentspaces/agentspaces-connect-core {:mvn/version "0.8.0"}}
 
  :aliases
  {:test {:extra-paths ["test"]
          :extra-deps {ai.badmonkey.agentspaces/agentspaces-test-support
                       {:mvn/version "0.8.0"}}
          :main-opts ["-e" "(require 'agentspaces.run-tests) (agentspaces.run-tests/-main)"]}
+
+  ;; More schema forms for agentspaces.connect (Avro, Iceberg, CSVW, Parquet, Turtle, XSD):
+  ;; a peer serves and verifies every form its classpath holds. clojure -M:test:schemas
+  :schemas {:extra-deps {ai.badmonkey.agentspaces/agentspaces-connect-schemas {:mvn/version "0.8.0"}}}
 
   ;; A worker on example 02's research fleet (run-polyglot-test.sh at the workspace root):
   ;; clojure -M:research-worker examples/research_worker.clj PORT SEED

@@ -83,6 +83,8 @@ The [documents](docs/README.md) add the rest: the shape of the API, one peer fro
 - `defagent` and `bind!`: take, notify, bid, ballot, join, ordered take, and reduce, with maps in and out.
 - The space verbs and a keyword `:where` DSL; capabilities under `:capabilities`.
 - Persistent values as Clojure collections in `agentspaces.pdt`; DataScript on a ref in `agentspaces-datascript`.
+- Typed query results and schema cards in `agentspaces.connect`, EDN in and out, with Malli schemas
+  ([Typed results and schema cards](docs/typed-results-and-schema-cards.md)).
 - Clojure 1.11 or newer on Java 21; listens and dials `tcp` and `tls`.
 
 ## Add it to your build

@@ -19,5 +19,6 @@ The README is short by design: what this is, the quick start, and how to add it 
 | [10. The system map, agents, and capabilities](agents-and-capabilities.md) | Clojure developers who build with agentspaces-clj | `fleet/start` returns everything it built: |
 | [11. Defaults and choices](defaults.md) | Clojure developers who build with agentspaces-clj | These are the places where the bindings made a choice you may want to reverse, and how. |
 | [12. Config key to starter property](config-keys.md) | Clojure developers who build with agentspaces-clj | 12. Config key to starter property |
+| [Typed results and schema cards](typed-results-and-schema-cards.md) | Clojure developers who query typed data, or serve it | `agentspaces.connect`: data cards, typed items as EDN maps, schema cards resolved and verified, Malli as EDN data, choosing a schema with `accepts`, and serving a Malli schema card. |
 | [13. Tests](tests.md) | contributors who run and extend the test suite | `clj -M:test` runs seventy tests. |
 | [Contributing](contributing.md) | contributors | How to contribute: the Developer Certificate of Origin, the code of conduct, and private vulnerability reports. |
