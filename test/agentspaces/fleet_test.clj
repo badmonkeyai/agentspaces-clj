@@ -30,7 +30,7 @@
            (ai.badmonkey.agentspaces.peering.gossip ReconcilableState)
            (ai.badmonkey.agentspaces.peering.membership GroupScopedAuthorizer MembershipAuthorizer)
            (ai.badmonkey.agentspaces.peering.node GroupRuntime PeerNode
-                                                  SignedGroupAdvertisement)
+                                                  SignedGroupAdvertisement StandingHints)
            (ai.badmonkey.agentspaces.peering.transport TlsTcpTransport)
            (ai.badmonkey.agentspaces.space SpaceAdmissionException)
            (ai.badmonkey.agentspaces.space.replicated ReplicatedSpace)
@@ -392,4 +392,8 @@
       (is (thrown? ExceptionInfo (hints {:gossip {:audit "false"}}))))
     (testing "the node builder judges the ranges"
       (is (thrown? IllegalArgumentException (hints {:gossip {:audit-sessions 5}})))
-      (is (thrown? IllegalArgumentException (hints {:gossip {:audit-budget "8MiB"}}))))))
+      (is (thrown? IllegalArgumentException (hints {:gossip {:audit-budget "8MiB"}}))))
+    (testing "the caught-up standing (srad/replica-caught-up.md 3.5): advertised by default, off by :caught-up-standing"
+      (is (= "1" (get (hints {}) StandingHints/STANDING_HINT)))
+      (is (not (contains? (hints {:space {:caught-up-standing false}}) StandingHints/STANDING_HINT)))
+      (is (thrown? ExceptionInfo (hints {:space {:caught-up-standing "false"}}))))))

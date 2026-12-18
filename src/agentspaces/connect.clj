@@ -68,7 +68,9 @@
   SchemaCard/MALLI)
 
 (def json-schema-form
-  "JSON Schema 2020-12, the canonical form of release 1."
+  "JSON Schema 2020-12's media type: the canonical form of release 1, and the form every other
+  form maps to for the per-item checks. A resolved map's `:form` is this or `malli-form` for the
+  schemas `serve!` publishes."
   SchemaCard/CANONICAL)
 
 ;; ------------------------------------------------------------------ values
@@ -187,11 +189,15 @@
 (defn client
   "A data query client over the peer's data space (`:space`, \"data\" by default), as agent
   `:requester`. `:trusted` names the connector peers whose results count (PeerIds or their
-  text); empty counts every admitted peer's. A query through a card counts its issuer's only."
+  text); empty counts every admitted peer's. A query through a card counts its issuer's only.
+  Typed results are checked by default (srad/a2ui-remix.md §6.8, Phase C decision 2) against the
+  schema cards this peer's discovery finds; `:check-schemas false` returns them as they came."
   ([system] (client system {}))
-  ([system {:keys [space requester trusted] :or {space "data" requester "clj"}}]
-   (DataQueryClient. (data-space system space) ^String requester
-                     ^java.util.Set (set (map #(if (instance? PeerId %) % (PeerId. (str %))) trusted)))))
+  ([system {:keys [space requester trusted check-schemas] :or {space "data" requester "clj" check-schemas true}}]
+   (doto (DataQueryClient. (data-space system space) ^String requester
+                           ^java.util.Set (set (map #(if (instance? PeerId %) % (PeerId. (str %))) trusted)))
+     (.schemaCards ^DiscoveryService (discovery system))
+     (.checkSchemas (boolean check-schemas)))))
 
 (defn- item->map [^DataQueryEntries$Item item]
   {:key (.key item) :rev (.rev item) :at (some-> (.at item) Date/from) :deleted (.deleted item)
@@ -209,24 +215,38 @@
       page (assoc :page {:after (.after page) :more (.more page) :total (.total page)})
       (.asOf r) (assoc :as-of (Date/from (.asOf r))))))
 
+(declare finding->map)
+
 (defn query
   "Queries a data card's asset with `params` (a map; keys and values as text). Typed items when
   the card lists `items` in `access.results`, text rows otherwise; from the card's issuer only.
   `:schema` names one of the card's `conformsTo` schemas (a reference map or `<iri>@<version>`):
   the query names it in `accepts` as `schema:<iri>@<version>` and the provider answers in it or
   refuses with `:error-code \"unknown-schema\"` (srad/a2ui-remix.md §6.3.6 L4). Answers the
-  result as EDN data with `:from-cache` and the Java result under `:result`, or nil when no
-  connector answered within `:timeout` (30 s by default)."
+  result as EDN data with `:from-cache`, `:writer` (the PeerId that wrote the result, as the space
+  verified it) and the Java result under `:result`, or nil when no connector answered within
+  `:timeout` (30 s by default).
+
+  A typed result is checked by default (srad/a2ui-remix.md §6.8, Phase C decision 2) with
+  `SchemaCards.check`: the writer against the card's issuer, the schema against its `conformsTo`,
+  the digest against a verified schema card, and each item against the schema. A result that fails
+  comes back with no items and `:error-code \"untrusted-result\"`; an item that fails its schema is
+  left out. `:findings` says what was found. `:check false` (or the client's `:check-schemas
+  false`) returns the result as it came."
   ([client card params] (query client card params {}))
-  ([^DataQueryClient client ^AssetCard card params {:keys [schema timeout] :or {timeout "30s"}}]
+  ([^DataQueryClient client ^AssetCard card params {:keys [schema timeout check] :or {timeout "30s"}}]
    (let [params (into {} (map (fn [[k v]] [(name-of k) (str v)])) params)
          wait (core/duration timeout)
-         ^Optional fetched (if schema
-                             (.items client card ^Map params (->ref schema) ^Duration wait)
-                             (.items client card ^Map params ^Duration wait))]
+         ^Optional fetched (cond
+                             (and schema (some? check)) (.items client card ^Map params (->ref schema) ^Duration wait (boolean check))
+                             schema (.items client card ^Map params (->ref schema) ^Duration wait)
+                             (some? check) (.items client card ^Map params ^Duration wait (boolean check))
+                             :else (.items client card ^Map params ^Duration wait))]
      (when (.isPresent fetched)
        (let [^DataQueryClient$Fetched f (.get fetched)]
-         (assoc (result->map (.result f)) :from-cache (.fromCache f) :result (.result f)))))))
+         (assoc (result->map (.result f)) :from-cache (.fromCache f) :result (.result f)
+                :writer (some-> (.writer f) (.peer))
+                :findings (mapv finding->map (.findings f))))))))
 
 (defn values
   "Each live item's value of a query result (tombstones left out), or each text row when the
@@ -270,7 +290,9 @@
 
 (defn verify
   "Reads one schema card's canonical document and checks it against the card's digest: the
-  resolved map, or nil with a finding."
+  resolved map (as `resolve-schema` answers), or nil with a finding. For a schema card met
+  directly, from discovery or a resolved map's `:card`, where `resolve-schema` starts from a
+  reference and chooses among the trusted publishers' cards."
   [^SchemaCards resolver ^AssetCard card]
   (let [^Optional r (.verify resolver card)]
     (when (.isPresent r) (resolved->map (.get r)))))
@@ -286,12 +308,15 @@
   digest one a trusted schema card publishes; each item that fails the schema is a `:schema`
   finding. With `{:aggregate true}` (or `groupBy`/`metrics` among `:params`) the items are not
   checked as records. A schema no trusted card resolves is `:unresolved`: the data stands
-  unchecked. Answers the findings, empty when the result holds."
+  unchecked. The issuer checked is the result's `:writer` (the peer that wrote the result entry,
+  as `query` returns it), never the card's own; a result with no `:writer` skips the issuer check.
+  Answers the findings, empty when the result holds."
   ([resolver result card] (check resolver result card {}))
   ([^SchemaCards resolver result ^AssetCard card {:keys [aggregate params]}]
    (let [^DataQueryEntries$DataResult r (:result result)
          aggregate (boolean (or aggregate (SchemaCards/aggregate (into {} (map (fn [[k v]] [(name-of k) (str v)])) params))))
-         issuer (when card (.issuer card))]
+         writer (:writer result)
+         issuer (when (and card writer) (if (instance? PeerId writer) writer (PeerId. (str writer))))]
      (mapv finding->map (.check resolver r (when card (DataCard/of card)) ^PeerId issuer aggregate)))))
 
 (defn rendering
@@ -302,8 +327,12 @@
     (when (.isPresent t) (.get t))))
 
 (defn read-edn
-  "Reads EDN text as Clojure data (`clojure.edn`, no code evaluated)."
+  "Reads EDN text as Clojure data (`clojure.edn`, no code evaluated). The text is first read by
+  Java's `Edn` (SPEC §6.1a), so a document past 1 MiB or nested deeper than 64 levels, or one that
+  is not EDN, throws IllegalArgumentException rather than a StackOverflowError (srad/a2ui-remix.md
+  §10.37, S5): an issuer's rendering is read with the reader's bounds."
   [text]
+  (Edn/read text)
   (edn/read-string text))
 
 (defn malli

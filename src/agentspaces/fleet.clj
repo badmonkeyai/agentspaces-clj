@@ -306,7 +306,7 @@
 ;; silently, so an unknown key refuses at start and names the keys the block takes, as the
 ;; starter does (RE-Q-MNT-04).
 (def ^:private gossip-keys #{:audit :audit-sessions :audit-budget :probe-hash-streams})
-(def ^:private space-keys #{:horizon :renew-shortening-log})
+(def ^:private space-keys #{:horizon :renew-shortening-log :caught-up-standing})
 
 (defn- refuse-unknown-keys [block known m]
   (when (some? m)
@@ -360,7 +360,10 @@
   (when (some? (:horizon space))
     (.horizon builder (boolean (->horizon (:horizon space)))))
   (when (some? (:renew-shortening-log space))
-    (.renewShorteningLog builder (boolean (->flag ":space" :renew-shortening-log (:renew-shortening-log space))))))
+    (.renewShorteningLog builder (boolean (->flag ":space" :renew-shortening-log (:renew-shortening-log space)))))
+  ;; the caught-up standing hints (SPEC 7.3, srad/replica-caught-up.md 3.5, step 2)
+  (when (some? (:caught-up-standing space))
+    (.caughtUpStanding builder (boolean (->flag ":space" :caught-up-standing (:caught-up-standing space))))))
 
 (defn- build-node
   ^PeerNode [{:keys [roles require-attestation multicast revocation-validator security peer-ad-interval lazy-push appcard-level
@@ -1074,7 +1077,12 @@
                    for at the same time. :renew-shortening-log logs, once per
                    space, the first renewal asking for less than the lease has
                    left (such a renewal changes nothing, see
-                   agentspaces.space/renew!). An unknown key refuses at start
+                   agentspaces.space/renew!). :caught-up-standing (true by
+                   default, agentspaces.space.caught-up.standing) advertises
+                   space.standing=1 and, per group, space.catching naming the
+                   spaces still catching up, so members count this peer's
+                   covers only once it has caught up itself (SPEC §7.3);
+                   false advertises neither. An unknown key refuses at start
     :ad-cache-max-entries, :ad-cache-max-bytes  the advertisement cache's two
                    bounds, by default 8192 and 33554432 (times four on a
                    rendezvous) (discovery.cache.max-entries, .max-bytes)

@@ -24,7 +24,7 @@
             [agentspaces.connect :as connect]
             [agentspaces.fleet :as fleet])
   (:import (ai.badmonkey.agentspaces.connect DataQueryEntries$DataResult DataQueryEntries$Item
-                                             DataQueryEntries$SchemaRef Edn SchemaCard)))
+                                             DataQueryEntries$SchemaRef Edn)))
 
 (defn- free-port [] (ai.badmonkey.agentspaces.test.Ports/free))
 
@@ -61,6 +61,17 @@
       "urn:example:Order" (for [r matched] {:key (:id r) :rev "r1" :value (dissoc r :region)})
       "urn:example:OrderV2" (for [r matched] {:key (:id r) :value {:id (:id r) :quantity (:qty r)}})
       nil)))
+
+(deftest an-edn-document-too-deep-or-too-long-is-refused-cleanly
+  (testing "srad/a2ui-remix.md §10.37 (S5): read-edn and canonical-edn read with Java's bounds, 64 levels and 1 MiB"
+    (is (= 64 Edn/MAX_DEPTH))
+    (is (= 1048576 Edn/MAX_BYTES))
+    (let [deep (str (apply str (repeat 10000 "[")) (apply str (repeat 10000 "]")))]
+      (is (thrown-with-msg? IllegalArgumentException #"^EDN: nesting deeper than 64 levels" (connect/read-edn deep)))
+      (is (thrown-with-msg? IllegalArgumentException #"^EDN: nesting deeper than 64 levels" (connect/canonical-edn deep))))
+    (is (= [[[1]]] (connect/read-edn "[[[1]]]")))
+    (is (thrown-with-msg? IllegalArgumentException #"^EDN: the document is longer than 1048576 bytes"
+                          (connect/read-edn (str "\"" (apply str (repeat Edn/MAX_BYTES "a")) "\""))))))
 
 (deftest the-malli-digest-is-taken-over-canonical-edn
   (testing "canonical EDN sorts map entries by their UTF-8 text and drops commas, as Java's Edn does"
@@ -102,6 +113,12 @@
                                            :json-schema order-v2-json :identity [:id]}]
                                 :assets [{:asset "orders" :description "Orders, typed"
                                           :conforms-to [malli-ref "urn:example:OrderV2@2"]
+                                          :items items-in}
+                                         ;; a data card pinned to a digest no schema card publishes: its answers
+                                         ;; name that forged digest (srad/a2ui-remix.md §6.8, Phase C decision 2)
+                                         {:asset "orders-forged" :description "Orders, forged digest"
+                                          :conforms-to [{:iri "urn:example:Order" :version "1"
+                                                         :digest (str "sha256:" (apply str (repeat 64 "0")))}]
                                           :items items-in}]})]
     (try
       (let [card (connect/await-card reader "orders" "60s")]
@@ -131,10 +148,17 @@
             (testing "the Malli schema card resolves by query to its issuer and its digest holds"
               (let [resolved (connect/resolve-schema schemas (:schema result))]
                 (is (some? resolved) (pr-str (connect/findings schemas)))
-                (is (= SchemaCard/MALLI (:form resolved)))
+                (is (= connect/malli-form (:form resolved)))
                 (is (= (fleet/peer-id server) (:issuer resolved)))
                 (is (:checks resolved))
                 (is (= ["id" "qty" "status" "placed"] (get-in resolved [:schema "required"])))
+                (testing "verify reads that schema card's canonical document again and checks its digest"
+                  (let [verified (connect/verify schemas (:card resolved))]
+                    (is (some? verified) (pr-str (connect/findings schemas)))
+                    (is (:checks verified))
+                    (is (= (:form resolved) (:form verified)))
+                    (is (= (:ref resolved) (:ref verified)))
+                    (is (= (:issuer resolved) (:issuer verified)))))
                 (testing "the Malli comes back as EDN data, the schema the server published"
                   (is (= order-malli (connect/malli schemas resolved))))
                 (testing "the issuer serves the JSON Schema the Malli maps to; JSON-LD needs a $id, so none"
@@ -142,7 +166,7 @@
                   (is (nil? (connect/rendering schemas resolved "application/ld+json"))))))
             (testing "the JSON Schema card of the second schema resolves, with its JSON-LD and Malli renderings"
               (let [v2 (connect/resolve-schema schemas "urn:example:OrderV2@2")]
-                (is (= SchemaCard/CANONICAL (:form v2)))
+                (is (= connect/json-schema-form (:form v2)))
                 (is (re-find #"owl:Class" (connect/rendering schemas v2 "application/ld+json")))
                 (is (= [:map [:id :string] [:quantity :int]] (connect/malli schemas v2)))))
             (testing "the result checks clean against its data card"
@@ -166,6 +190,21 @@
                                                           [(DataQueryEntries$Item/of "open" {"status" "open" "count" 2})]
                                                           nil nil "")]
                 (is (= [] (connect/check schemas {:result grouped} card {:params {:groupBy "status"}})))))
+            (testing "the issuer checked is the result's writer, never the card's own issuer"
+              (is (= (str (fleet/peer-id server)) (str (:writer result))))
+              (is (= [] (connect/check schemas result card)))
+              (is (= [:issuer] (mapv :kind (connect/check schemas (assoc result :writer (fleet/peer-id reader)) card)))))
+            (testing "a forged digest is refused by default, and the opt-outs let it through"
+              (let [forged-card (connect/await-card reader "orders-forged" "60s")
+                    refused (connect/query client forged-card {:region "eu"})]
+                (is (= "untrusted-result" (:error-code refused)) (pr-str (dissoc refused :result)))
+                (is (empty? (:items refused)))
+                (is (= [:digest] (mapv :kind (:findings refused))))
+                (is (= ["1" "3"] (mapv :key (:items (connect/query client forged-card {:region "eu"} {:check false})))))
+                (let [unchecked (connect/client reader {:requester "analyst-2" :check-schemas false})]
+                  (is (= ["1" "3"] (mapv :key (:items (connect/query unchecked forged-card {:region "eu"}))))))))
+            (testing "the default check leaves a clean result whole, with no findings"
+              (is (= [] (:findings result))))
             (testing "a schema no card publishes is unresolved, with a finding"
               (is (nil? (connect/resolve-schema schemas "urn:example:Nobody@1")))
               (is (= :unresolved (:kind (last (connect/findings schemas)))))))))

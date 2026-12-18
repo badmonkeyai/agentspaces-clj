@@ -85,6 +85,9 @@ The [documents](docs/README.md) add the rest: the shape of the API, one peer fro
 - Persistent values as Clojure collections in `agentspaces.pdt`; DataScript on a ref in `agentspaces-datascript`.
 - Typed query results and schema cards in `agentspaces.connect`, EDN in and out, with Malli schemas
   ([Typed results and schema cards](docs/typed-results-and-schema-cards.md)).
+- A caught-up signal per space (SPEC §7.3): `space/await-caught-up`, `space/on-caught-up` and
+  `space/replica-status` tell a program when its replica holds what the group holds. The `:space` block's
+  `:caught-up-standing false` stops the peer advertising its own catch-up standing.
 - Clojure 1.11 or newer on Java 21; listens and dials `tcp` and `tls`.
 
 ## Add it to your build

@@ -20,6 +20,7 @@
             [agentspaces.core :as core]
             [agentspaces.space :as space])
   (:import (ai.badmonkey.agentspaces.api.entry EntryId)
+           (ai.badmonkey.agentspaces.api.space ReplicaState ReplicaStatus ReplicaStatus$Reason Space)
            (ai.badmonkey.agentspaces.common.id AgentId PeerId)
            (ai.badmonkey.agentspaces.identity PeerIdentity)
            (ai.badmonkey.agentspaces.test Fixtures$FindingEntry Fixtures$TaskEntry)
@@ -217,3 +218,50 @@
       (is (nil? (space/read s Fixtures$TaskEntry)) "still taken after the shorter renewal")
       (space/complete! s task)
       (is (nil? (space/read s Fixtures$TaskEntry))))))
+
+;; ------------------------------------------------------ the caught-up state
+
+(deftest a-local-space-is-caught-up-for-good
+  (let [s (space/local "caught")
+        ran (atom [])]
+    (is (= :caught-up (space/replica-state s)))
+    (is (= {:state :caught-up :reason :local :covers #{} :holders #{}}
+           (select-keys (space/replica-status s) [:state :reason :covers :holders])))
+    (space/on-caught-up s #(swap! ran conj :inline))
+    (is (= [:inline] @ran) "already caught up: at once, before it returns")
+    (is (true? (space/await-caught-up s "1s")))))
+
+(deftest the-wrapper-passes-the-java-state-through
+  ;; A replicated space's state, as ReplicatedSpace reports it: the wrapper converts and forwards, nothing more.
+  (let [peer (PeerId/of "zCljCaughtUpHolder")
+        since (Instant/parse "2026-12-16T12:00:00Z")
+        state (atom ReplicaState/CATCHING_UP)
+        once (atom nil)
+        on-state (atom nil)
+        closed (atom [])
+        awaited (atom nil)
+        s (reify Space
+            (replicaState [_] @state)
+            (replicaStatus [_]
+              (ReplicaStatus. @state ReplicaStatus$Reason/COVERED since #{peer} #{peer} "covered by zCljCatc by pull"))
+            (onCaughtUp [_ listener] (reset! once listener) (reify java.lang.AutoCloseable (close [_] (swap! closed conj :once))))
+            (onReplicaState [_ listener]
+              (reset! on-state listener) (reify java.lang.AutoCloseable (close [_] (swap! closed conj :state))))
+            (awaitCaughtUp [_ max] (reset! awaited max) false))
+        ran (atom [])
+        states (atom [])]
+    (is (= :catching-up (space/replica-state s)))
+    (is (= {:state :catching-up :reason :covered :since since :covers #{peer} :holders #{peer}
+            :detail "covered by zCljCatc by pull"}
+           (space/replica-status s)))
+    (let [remove-once (space/on-caught-up s #(swap! ran conj :turned))
+          remove-state (space/on-replica-state s #(swap! states conj %))]
+      (.accept ^java.util.function.Consumer @on-state ReplicaState/CAUGHT_UP)
+      (.run ^Runnable @once)
+      (is (= [:turned] @ran))
+      (is (= [:caught-up] @states))
+      (remove-once)
+      (remove-state)
+      (is (= [:once :state] @closed)))
+    (is (false? (space/await-caught-up s "250ms")) "a timeout answers false")
+    (is (= (Duration/ofMillis 250) @awaited))))

@@ -26,6 +26,8 @@ The peer needs discovery and a data space: `{:group {:advertise true :spaces [{:
   (connect/values result)             ; [{:id "1" :qty 2 :status "open"} ...], keyword keys, types kept
   (connect/check schemas result card) ; [] when the result holds
   (let [resolved (connect/resolve-schema schemas (:schema result))]
+    (:form resolved)                    ; connect/malli-form or connect/json-schema-form, the canonical form
+    (connect/verify schemas (:card resolved)) ; reads that one schema card again, checks its digest: the map, or nil
     (connect/malli schemas resolved)))  ; [:map [:id :string] ...] as EDN data
 
 ;; choose one of the card's schemas: accepts names schema:<iri>@<version>

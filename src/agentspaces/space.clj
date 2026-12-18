@@ -28,13 +28,14 @@
   (:refer-clojure :exclude [read])
   (:require [agentspaces.core :as core]
             [clojure.string :as str])
-  (:import (ai.badmonkey.agentspaces.api.space EntryHandle Space Space$Entry SpaceEvent
+  (:import (ai.badmonkey.agentspaces.api.space EntryHandle ReplicaState ReplicaStatus Space Space$Entry SpaceEvent
                                                SpaceListener Subscription TakenEntry)
            (ai.badmonkey.agentspaces.common.id AgentId PeerId)
            (ai.badmonkey.agentspaces.space ConsistencyHint)
            (ai.badmonkey.agentspaces.space.local LocalSpace)
            (ai.badmonkey.agentspaces.space.replicated ReplicatedSpace SpaceAdmission$Scope)
-           (java.time Duration Instant)))
+           (java.time Duration Instant)
+           (java.util.function Consumer)))
 
 (set! *warn-on-reflection* true)
 
@@ -298,3 +299,57 @@
   [space agent]
   (.revoke (replicated space "revoke!") (core/agent-id agent))
   nil)
+;; ------------------------------------------------------ the caught-up state
+
+(defn- state-key [^ReplicaState state]
+  (keyword (str/replace (str/lower-case (.name state)) "_" "-")))
+
+(defn replica-state
+  "Whether this replica has earned the caught-up rule's evidence (SPEC 7.3,
+  srad/replica-caught-up.md): `:catching-up` until it has, then `:caught-up`
+  (sticky, save a re-arm after the view was empty for the re-arm wait). A
+  LocalSpace, and any space that does not replicate, is `:caught-up`."
+  [^Space space]
+  (state-key (.replicaState space)))
+
+(defn replica-status
+  "The state with its reason, as a map:
+
+      {:state :caught-up :reason :covered :since #inst \"...\"
+       :covers #{<PeerId>} :holders #{<PeerId>} :detail \"covered by ab12cd34 by pull\"}
+
+  `:reason` is `:local`, `:pending`, `:covered`, `:alone` or `:ceiling`."
+  [^Space space]
+  (let [^ReplicaStatus status (.replicaStatus space)]
+    {:state (state-key (.state status))
+     :reason (keyword (str/lower-case (.name (.reason status))))
+     :since (.since status)
+     :covers (set (.covers status))
+     :holders (set (.holders status))
+     :detail (.detail status)}))
+
+(defn on-caught-up
+  "Runs `f` (no arguments) once, when the replica is caught up: at once on
+  the caller's thread when it is already, else on the thread that made the
+  transition, with no space lock held (it may call back into the space, and
+  must not block). Returns a no-argument function that removes it if it has
+  not run. An `f` that throws is logged and dropped."
+  [^Space space f]
+  (let [handle (.onCaughtUp space ^Runnable (fn [] (f)))]
+    (fn [] (.close ^java.lang.AutoCloseable handle))))
+
+(defn on-replica-state
+  "Calls `f` with the new state (`:catching-up` or `:caught-up`) on every
+  transition, re-arms included, under the thread rule of `on-caught-up`.
+  Returns a no-argument function that removes it."
+  [^Space space f]
+  (let [handle (.onReplicaState space (reify Consumer
+                                        (accept [_ state] (f (state-key state)))))]
+    (fn [] (.close ^java.lang.AutoCloseable handle))))
+
+(defn await-caught-up
+  "Waits until the replica is caught up or `timeout` (a duration string,
+  milliseconds, or a java.time.Duration) passes; returns whether it is
+  caught up. A timeout answers false; it never throws."
+  [^Space space timeout]
+  (.awaitCaughtUp space (core/duration timeout)))
